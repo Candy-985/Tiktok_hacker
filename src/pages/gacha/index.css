@@ -1,0 +1,72 @@
+/* 盲盒扭蛋机页面：扭蛋球视觉与抖动动效（布局走 Tailwind 类，字号统一由 JSX 承担） */
+
+/* 扭蛋球：奶油黄球体 + 橙色高光 + 问号 */
+.gacha-ball {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fce9b8 0%, #fac93e 70%);
+  border: 3px solid #e8a53a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 20px rgba(232, 106, 44, 0.18);
+}
+
+.gacha-ball-highlight {
+  position: absolute;
+  top: 12px;
+  left: 18px;
+  width: 34px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.65);
+  transform: rotate(-24deg);
+}
+
+/* 扭蛋抖动动效：按下扭一发后 600ms */
+.gacha-ball.is-shaking {
+  animation: gacha-shake 0.6s ease-in-out;
+}
+
+/* 结果卡弹入：扭出后 pop 进场（仅一次） */
+.gacha-result-pop {
+  animation: gacha-pop 320ms ease-out;
+}
+
+@keyframes gacha-pop {
+  0% {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes gacha-shake {
+  0% {
+    transform: rotate(0deg) translateX(0);
+  }
+  20% {
+    transform: rotate(-14deg) translateX(-6px);
+  }
+  40% {
+    transform: rotate(12deg) translateX(6px);
+  }
+  60% {
+    transform: rotate(-10deg) translateX(-4px);
+  }
+  80% {
+    transform: rotate(8deg) translateX(4px);
+  }
+  100% {
+    transform: rotate(0deg) translateX(0);
+  }
+}

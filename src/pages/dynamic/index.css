@@ -1,0 +1,44 @@
+/* 动态表情包专区页样式（Tailwind 为主，此处只放 video 与封面层布局；字号统一由 JSX Tailwind 类承担） */
+
+.dynamic-page {
+  background: #fff7ee;
+}
+
+.gif-video {
+  display: block;
+  width: 100%;
+  height: 64vw;
+}
+
+.gif-cover {
+  position: relative;
+  width: 100%;
+  height: 64vw;
+}
+
+.gif-cover-img {
+  width: 100%;
+  height: 100%;
+}
+
+.gif-play-badge {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.4vh 3.5vw;
+  background: rgba(22, 24, 35, 0.62);
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+}
+
+.gif-caption-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 2vh 3vw 1vh;
+  background-image: linear-gradient(to top, rgba(41, 24, 8, 0.72), rgba(41, 24, 8, 0));
+}

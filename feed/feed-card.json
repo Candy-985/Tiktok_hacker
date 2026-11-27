@@ -1,0 +1,21 @@
+{
+  "AppID": "tt86b4f00918c9c0e701",
+  "CardAppID": "tte6be900378c3a0ef22",
+  "PlanName": "表情包工厂 - 表情包设计稿投放计划",
+  "TemplateType": 5,
+  "TemplateStyleType": 6,
+  "DataFetchMode": "dynamic",
+  "CardBackgroundUrl": "https://lf-aihub.douyinpic.com/obj/developer/card_7710648780945099547_ext/imagex-q75/77670f9e98d4.png",
+  "PrimaryColor": "#814d18",
+  "BgMusicUrl": "https://lf-aihub.douyinvod.com/obj/developer/card_7710648780945099547_ext/a6f28637f8ef.mp3",
+  "Button": "进厂逛一圈",
+  "RecommendReasonPrefix": "表情包",
+  "RecommendReasonSuffix": "工厂开炉",
+  "ContentInfoList": [
+    {
+      "PageIndex": "pages/index/index",
+      "PageURL": "https://m.zjbyte.net/share/douyin/?token=QzhDNDAyRTlGQjc0NzZqdHgwYnpx&share_channel=copy"
+    }
+  ],
+  "__timestamp": 1795773447383
+}

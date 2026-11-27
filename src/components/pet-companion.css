@@ -1,0 +1,302 @@
+/* 噜噜 AI 宠物：悬浮球 + 对话面板（纯 CSS，无 Tailwind 依赖；字号统一由 JSX 的 Tailwind 类承担） */
+
+/* 悬浮球容器：屏幕内自由拖动（初始 CSS 定位，拖动后 JS 覆盖 left/top） */
+.pet-fab {
+  position: fixed;
+  right: 12px;
+  bottom: 320px;
+  z-index: 60;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #fff7ee;
+  border: 2px solid #f0e6d8;
+  box-shadow: 0 4px 12px rgba(22, 24, 35, 0.12);
+  overflow: visible;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 呼吸走 box-shadow 脉冲：不影响元素位置与命中 */
+  animation: pet-breath 3.6s ease-in-out infinite;
+  touch-action: none;
+}
+
+/* 呼吸动效（光晕脉冲，不改 transform，避免点击目标位移） */
+@keyframes pet-breath {
+  0% {
+    box-shadow: 0 4px 12px rgba(22, 24, 35, 0.12);
+  }
+  50% {
+    box-shadow: 0 4px 18px rgba(232, 106, 44, 0.4);
+  }
+  100% {
+    box-shadow: 0 4px 12px rgba(22, 24, 35, 0.12);
+  }
+}
+
+/* 思考态三点跳动 */
+.pet-thinking {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.pet-typing {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 3px;
+}
+
+.pet-typing-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #9a9fa6;
+  animation: pet-typing-bounce 1.2s ease-in-out infinite;
+}
+
+.pet-typing-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.pet-typing-dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes pet-typing-bounce {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.5;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
+/* 噜噜头像：动态摇摆（左右小幅旋转循环），只作用于头像本体不影响悬浮球位置与命中 */
+.pet-fab-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  animation: lulu-sway 2.4s ease-in-out infinite;
+}
+
+/* 噜噜摇摆：±8° 往复 + 轻微上下浮动 */
+@keyframes lulu-sway {
+  0% {
+    transform: rotate(-8deg) translateY(0);
+  }
+  25% {
+    transform: rotate(0deg) translateY(-1px);
+  }
+  50% {
+    transform: rotate(8deg) translateY(0);
+  }
+  75% {
+    transform: rotate(0deg) translateY(-1px);
+  }
+  100% {
+    transform: rotate(-8deg) translateY(0);
+  }
+}
+
+.pet-fab-badge {
+  position: absolute;
+  top: -8px;
+  right: -10px;
+  padding: 1px 6px;
+  background: #ff8a3d;
+  border-radius: 8px;
+}
+
+/* 情绪联动反馈气泡：悬浮球旁弹出，2.6s 自动消失（默认隐藏，is-active 显示）；
+   隐藏态不可命中（opacity:0 的元素仍会被 elementFromPoint 命中并拦截下层卡片的点击，
+   导致用户点到"看不见的气泡"误开对话面板，也让自动化点击星标被挡），显隐与可点性同步切换 */
+.pet-fab-reaction {
+  position: absolute;
+  top: -34px;
+  right: 0;
+  width: 132px;
+  padding: 5px 8px;
+  background: #fac93e;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(22, 24, 35, 0.18);
+  z-index: 61;
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.pet-fab-reaction.is-active {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+/* 对话面板 */
+.pet-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 62vh;
+  min-height: 46vh;
+  background: #fffdf9;
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -8px 24px rgba(22, 24, 35, 0.18);
+  display: flex;
+  flex-direction: column;
+  z-index: 70;
+}
+
+.pet-panel-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid #f0e6d8;
+}
+
+.pet-panel-title-wrap {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.pet-panel-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+
+.pet-panel-title {
+  display: flex;
+  flex-direction: column;
+}
+
+.pet-panel-close {
+  padding: 4px 12px;
+  background: #fff7ee;
+  border-radius: 12px;
+}
+
+/* 消息区 */
+.pet-panel-messages {
+  flex: 1 1 0;
+  height: 0;
+  padding: 12px 16px;
+  box-sizing: border-box;
+}
+
+/* 列表末尾滚动锚点：占位高度确保 scrollIntoView 滚到最底 */
+.pet-scroll-end-anchor {
+  height: 4px;
+}
+
+.pet-msg-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.pet-msg-row.is-user {
+  justify-content: flex-end;
+}
+
+.pet-msg-row.is-pet {
+  justify-content: flex-start;
+}
+
+.pet-msg-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.pet-bubble {
+  max-width: 74%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  box-sizing: border-box;
+}
+
+.pet-bubble.is-pet {
+  background: #ffffff;
+  border: 1px solid #f0e6d8;
+  border-bottom-left-radius: 4px;
+}
+
+.pet-bubble.is-user {
+  background: #ff8a3d;
+  border-bottom-right-radius: 4px;
+}
+
+.pet-error-row {
+  padding: 0 16px 6px;
+}
+
+/* 快捷指令 */
+.pet-quick-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 16px 10px;
+}
+
+.pet-quick-chip {
+  padding: 5px 12px;
+  background: #fff7ee;
+  border: 1px solid #f0e6d8;
+  border-radius: 999px;
+}
+
+/* 输入区 */
+.pet-input-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 10px 16px 16px;
+  border-top: 1px solid #f0e6d8;
+}
+
+.pet-input-wrap {
+  flex: 1 1 0;
+  min-width: 0;
+  background: #fff7ee;
+  border-radius: 10px;
+  padding: 6px;
+}
+
+.pet-input {
+  min-height: 36px;
+  width: 100%;
+}
+
+.pet-send-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 40px;
+  background: #ff8a3d;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.pet-send-btn.is-disabled {
+  background: #f0e6d8;
+}
+

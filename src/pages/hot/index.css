@@ -1,0 +1,116 @@
+/* ============ 热门表情包专区 · 全新视觉 ============ */
+
+/* 页面底：暖奶油渐变，呼应贴纸浅暖白底 */
+.hot-page {
+  background-image: linear-gradient(180deg, #ffefdb 0%, #fff7ee 34%, #f7efe2 100%);
+  min-height: 100vh;
+}
+
+/* 页头横幅：火热渐变 + 圆角大标题 */
+.hot-hero {
+  position: relative;
+  border-radius: 0 0 22px 22px;
+  background-image: linear-gradient(135deg, #fff2df 0%, #ffe6c8 58%, #ffd9ae 100%);
+  box-shadow: 0 6px 18px rgba(232, 106, 44, 0.12);
+}
+
+.hot-hero-title {
+  color: #714d28;
+}
+
+.hot-trend-badge {
+  background-image: linear-gradient(135deg, #ff5f6d, #ff8a3d);
+  box-shadow: 0 2px 6px rgba(255, 95, 109, 0.35);
+  padding: 1px 8px;
+}
+
+/* 页头形象徽章：白瓷圆片 + 橙描边 */
+.hot-hero-chip {
+  background: #fffdf9;
+  border: 1px solid rgba(232, 106, 44, 0.28);
+  box-shadow: 0 2px 5px rgba(176, 122, 66, 0.14);
+}
+
+/* 分类胶囊：白瓷底描边，选中态橙渐变浮起 */
+.hot-cat-pill {
+  background: #fffdf9;
+  border: 1px solid rgba(176, 122, 66, 0.18);
+  box-shadow: 0 2px 5px rgba(176, 122, 66, 0.08);
+}
+
+.hot-cat-pill.is-active {
+  background-image: linear-gradient(135deg, #ff8a3d, #ff5f6d);
+  border: 1px solid transparent;
+  box-shadow: 0 4px 10px rgba(255, 108, 61, 0.4);
+}
+
+/* 两列贴纸网格 */
+.hot-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* 卡片：白瓷底 + 大圆角 + 双层软阴影 */
+.hot-card {
+  border-radius: 18px;
+  background: #fffdf9;
+  border: 1px solid rgba(176, 122, 66, 0.12);
+  box-shadow:
+    0 2px 6px rgba(176, 122, 66, 0.1),
+    0 10px 22px rgba(176, 122, 66, 0.08);
+}
+
+/* 贴纸展示框：奶油底 + 内圈描边，完整显示贴纸 */
+.hot-sticker-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 14px;
+  background: #fff7ee;
+  border: 1px solid rgba(232, 106, 44, 0.1);
+}
+
+.hot-sticker-img {
+  width: 100%;
+  height: 100%;
+}
+
+/* 配文条：底部深色渐变叠层，保证白字可读 */
+.hot-caption-chip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  padding: 16px 6px 7px;
+  border-radius: 0 0 13px 13px;
+  background-image: linear-gradient(
+    to top,
+    rgba(22, 24, 35, 0.82),
+    rgba(22, 24, 35, 0.42) 60%,
+    rgba(22, 24, 35, 0)
+  );
+}
+
+.hot-caption-text {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #fff3e2;
+  font-weight: 600;
+  line-height: 1.125rem;
+}
+
+/* 操作按钮：主按钮橙渐变，触控热区 ≥28px */
+.hot-action-btn {
+  min-height: 30px;
+  border-radius: 10px;
+  transition: transform 0.12s ease;
+}
+
+.hot-card .bg-\[\#E86A2C\] {
+  background-image: linear-gradient(135deg, #ff8a3d, #ff5f6d);
+}

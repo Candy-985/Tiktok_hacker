@@ -1,0 +1,30 @@
+.inspire-page {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #fde8d0 0%, #fff7ee 34%, #fffdf9 100%);
+}
+
+/* 掷灵感骰子抖动（复用扭蛋曲线，一次播放） */
+.dice-shaking {
+  animation: dice-shake 600ms ease-in-out;
+}
+
+@keyframes dice-shake {
+  0% {
+    transform: rotate(0deg) translateX(0);
+  }
+  20% {
+    transform: rotate(-14deg) translateX(-4px);
+  }
+  40% {
+    transform: rotate(12deg) translateX(4px);
+  }
+  60% {
+    transform: rotate(-10deg) translateX(-3px);
+  }
+  80% {
+    transform: rotate(8deg) translateX(3px);
+  }
+  100% {
+    transform: rotate(0deg) translateX(0);
+  }
+}

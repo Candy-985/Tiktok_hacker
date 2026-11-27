@@ -1,0 +1,128 @@
+.index-page {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #fde8d0 0%, #fff7ee 34%, #fffdf9 100%);
+}
+
+/* 今日限定横幅微光扫过：营造「限定上新」氛围（仅 transform，不常驻遮挡内容） */
+.banner-daily {
+  position: relative;
+}
+
+.banner-daily-shine {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 40%;
+  height: 100%;
+  background: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.5) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translateX(-120%);
+  animation: banner-shine 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes banner-shine {
+  0% {
+    transform: translateX(-120%);
+  }
+  55% {
+    transform: translateX(280%);
+  }
+  100% {
+    transform: translateX(280%);
+  }
+}
+
+
+/* ===== 热门表情包醒目入口卡（渐变底 + 呼吸光效） ===== */
+.hot-entry-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  padding: 14px 16px;
+  background-image: linear-gradient(135deg, #ff5f6d 0%, #ff8a3d 55%, #ffab40 100%);
+  animation: hot-pulse 2.6s ease-in-out infinite;
+}
+
+.hot-entry-glow {
+  position: absolute;
+  top: -30px;
+  right: -30px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+
+.hot-entry-icon {
+  background: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(2px);
+}
+
+.hot-entry-cta {
+  background-image: linear-gradient(135deg, #ff2f4e, #ff5f6d);
+  box-shadow: 0 4px 14px rgba(255, 47, 78, 0.45);
+}
+
+.hot-entry-chip {
+  backdrop-filter: blur(1px);
+}
+
+@keyframes hot-pulse {
+  0%,
+  100% {
+    box-shadow: 0 6px 22px rgba(255, 95, 109, 0.38);
+  }
+  50% {
+    box-shadow: 0 6px 30px rgba(255, 138, 61, 0.62);
+  }
+}
+
+/* ===== 自拍表情工坊：渐变描边流光特效 ===== */
+.diy-entry-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  padding: 14px 16px;
+  background-image: linear-gradient(180deg, #fffdf9, #fff3e6);
+  border: 1.5px solid rgba(232, 106, 44, 0.5);
+}
+
+.diy-entry-shine {
+  position: absolute;
+  top: -60%;
+  bottom: -60%;
+  width: 34px;
+  background-image: linear-gradient(
+    105deg,
+    rgba(255, 255, 255, 0),
+    rgba(255, 255, 255, 0.55),
+    rgba(255, 255, 255, 0)
+  );
+  transform: rotate(18deg);
+  animation: diy-shine-move 3s linear infinite;
+  pointer-events: none;
+}
+
+.diy-entry-icon {
+  background-image: linear-gradient(135deg, #ffe3c7, #ffd39f);
+}
+
+.diy-entry-badge {
+  background-image: linear-gradient(135deg, #e86a2c, #ff8a3d);
+  padding: 1px 7px;
+}
+
+@keyframes diy-shine-move {
+  0% {
+    left: -12%;
+  }
+  100% {
+    left: 112%;
+  }
+}

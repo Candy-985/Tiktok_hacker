@@ -1,0 +1,5 @@
+.designs-page,
+.inspire-page {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #fde8d0 0%, #fff7ee 34%, #fffdf9 100%);
+}
