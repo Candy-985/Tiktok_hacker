@@ -102,8 +102,8 @@ def background():
         rr = rnd_b.randint(30, 110)
         x, y = rnd_b.randrange(-80, W + 80), rnd_b.randrange(H)
         bd.ellipse((x - rr, y - rr, x + rr, y + rr),
-                   fill=(rnd_b.randint(30, 66), rnd_b.randint(16, 36), 6))
-    bokeh = bokeh.filter(ImageFilter.GaussianBlur(36))
+                   fill=(rnd_b.randint(20, 46), rnd_b.randint(10, 24), 4))
+    bokeh = bokeh.filter(ImageFilter.GaussianBlur(48))
     base = ImageChops.add(base, bokeh)
 
     # 细糖粒（比星点更暖、更密）
@@ -347,6 +347,12 @@ def scene_card(canvas, t):
 def scene_bake(canvas, t):
     """11.5-19s 出炉：贴纸弹入 + 配文打字 + 机制盖章"""
     local = t - 11.5
+    # 贴纸暗底，避免和暖色背景糊在一起
+    if clamp(local / 0.55) > 0.15:
+        pad = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+        ImageDraw.Draw(pad).ellipse((W / 2 - 380, 400, W / 2 + 380, 1160), fill=(28, 11, 4, 150))
+        pad = pad.filter(ImageFilter.GaussianBlur(90))
+        canvas.paste(Image.alpha_composite(canvas.convert('RGBA'), pad).convert('RGB'), (0, 0))
     # 主贴纸
     p = clamp(local / 0.55)
     s = 470
@@ -566,8 +572,16 @@ SCENES = [
 ]
 
 
+@lru_cache(maxsize=1)
+def center_scrim():
+    scrim = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(scrim).ellipse((-160, 120, W + 160, H - 120), fill=(26, 10, 4, 96))
+    return scrim.filter(ImageFilter.GaussianBlur(160))
+
+
 def render_frame(t, frame_index):
     canvas = background().convert('RGBA')
+    canvas = Image.alpha_composite(canvas, center_scrim())
     for start, end, fn in SCENES:
         if start <= t < end:
             fn(canvas, t)

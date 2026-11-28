@@ -219,6 +219,16 @@ export default function Diy() {
     status: 'idle' | 'checking' | 'pass' | 'violation' | 'failed'
   }>({ seq: 0, status: 'idle' })
   const auditSeqRef = useRef(0)
+  /** 检测超过 8 秒仍未返回：切换为慢网络提示，避免用户以为卡死 */
+  const [auditSlow, setAuditSlow] = useState(false)
+  useEffect(() => {
+    if (photoAudit.status !== 'checking') {
+      setAuditSlow(false)
+      return
+    }
+    const timer = setTimeout(() => setAuditSlow(true), 8000)
+    return () => clearTimeout(timer)
+  }, [photoAudit.status])
   const [ratioId, setRatioId] = useState<string>('ratio-1-1')
   /** 自动档时记录原图宽高（用于画幅与说明） */
   const [originSize, setOriginSize] = useState<{ width: number; height: number } | null>(null)
@@ -836,7 +846,16 @@ export default function Diy() {
           beginRemix(tempPath)
         })
       } else {
-        beginRemix(baseImage)
+        // 本地基底图（兜底分支）：与用户上传同一规则先过图片检测，未通过不展示也不进画布
+        void censorLocalImage(baseImage).then((verdict) => {
+          if (verdict !== 'pass') {
+            console.warn('[diy] local base censor blocked:', verdict)
+            showCensorBlocked(verdict, 'image')
+            setStep(1)
+            return
+          }
+          beginRemix(baseImage)
+        })
       }
     }
     void Network.request<{ success: boolean }>({
@@ -1672,25 +1691,53 @@ export default function Diy() {
               <Text className="text-3xl">{photoAudit.status === 'checking' ? '⏳' : '📸'}</Text>
               <Text className="text-sm text-[#6B6F76]">
                 {photoAudit.status === 'checking'
-                  ? '正在检测图片，请稍候'
+                  ? auditSlow
+                    ? '网络有点慢，仍在检测中，请再等一下'
+                    : '正在检测图片，请稍候'
                   : photoAudit.status === 'violation'
                     ? '图片存在风险，请重新上传'
                     : photoAudit.status === 'failed'
                       ? '暂时无法完成图片检测，请稍后重试'
                       : '先选一张照片，工厂才能开工'}
               </Text>
+              {photoAudit.status === 'violation' || photoAudit.status === 'failed' ? (
+                <View
+                  className="diy-audit-retry mt-1 flex items-center justify-center rounded-full bg-[#E86A2C] px-6 py-2"
+                  aria-role="button"
+                  aria-label="重新上传照片"
+                  onClick={() => {
+                    void startPhotoAudit('album')
+                  }}
+                >
+                  <Text className="text-sm font-semibold text-white">重新上传</Text>
+                </View>
+              ) : null}
             </View>
           )}
           <View className="flex items-center justify-between">
-            <Text className="text-xs text-[#9A9FA6]">
-              {photo
-                ? `${photoSource === 'sample' ? '示例照片' : '我的照片'} · ${activeStyle.label}${activeEffect.id !== 'none' ? ` · ${activeEffect.label}` : ''}`
-                : '等待照片'}
-            </Text>
+            <View className="flex min-w-0 flex-wrap items-center gap-2">
+              {photoAudit.status === 'pass' && photoSource === 'local' ? (
+                <View className="rounded-full bg-[#EAF7EA] px-2 py-0.5">
+                  <Text className="text-xs font-semibold text-[#1F7A3A]">
+                    ✅ 已通过抖音内容安全检测
+                  </Text>
+                </View>
+              ) : null}
+              <Text className="text-xs text-[#9A9FA6]">
+                {photo
+                  ? `${photoSource === 'sample' ? '示例照片' : '我的照片'} · ${activeStyle.label}${activeEffect.id !== 'none' ? ` · ${activeEffect.label}` : ''}`
+                  : '等待照片'}
+              </Text>
+            </View>
             {decors.length > 0 ? (
               <Text className="text-xs text-[#9A9FA6]">{`装饰 ${decors.length}/${MAX_DECOR_COUNT}`}</Text>
             ) : null}
           </View>
+          {photo && photoAudit.status === 'pass' ? (
+            <Text className="text-xs font-medium text-[#0A9E4E]">
+              ✅ 已通过抖音内容安全检测
+            </Text>
+          ) : null}
           {autoRatioNote ? (
             <Text className="text-xs text-[#E86A2C]">{autoRatioNote}</Text>
           ) : null}
@@ -1713,12 +1760,36 @@ export default function Diy() {
               </View>
             ) : null}
             {photoAudit.status === 'violation' ? (
-              <Text className="text-sm font-medium text-[#E86A2C]">图片存在风险，请重新上传</Text>
+              <View className="flex flex-col items-start gap-2 rounded-lg bg-[#FFF3E8] px-3 py-2.5">
+                <Text className="text-sm font-medium text-[#E86A2C]">图片存在风险，请重新上传</Text>
+                <View
+                  className="diy-audit-retry flex items-center justify-center rounded-full bg-[#E86A2C] px-5 py-1.5"
+                  aria-role="button"
+                  aria-label="重新选一张照片"
+                  onClick={() => {
+                    void startPhotoAudit('album')
+                  }}
+                >
+                  <Text className="text-xs font-semibold text-white">重新选一张</Text>
+                </View>
+              </View>
             ) : null}
             {photoAudit.status === 'failed' ? (
-              <Text className="text-sm font-medium text-[#E86A2C]">
-                暂时无法完成图片检测，请稍后重试
-              </Text>
+              <View className="flex flex-col items-start gap-2 rounded-lg bg-[#FFF3E8] px-3 py-2.5">
+                <Text className="text-sm font-medium text-[#E86A2C]">
+                  暂时无法完成图片检测，请稍后重试
+                </Text>
+                <View
+                  className="diy-audit-retry flex items-center justify-center rounded-full bg-[#E86A2C] px-5 py-1.5"
+                  aria-role="button"
+                  aria-label="重试上传"
+                  onClick={() => {
+                    void startPhotoAudit('album')
+                  }}
+                >
+                  <Text className="text-xs font-semibold text-white">重试上传</Text>
+                </View>
+              </View>
             ) : null}
             {photoAudit.status === 'checking' ? null : (
               <>
@@ -1763,7 +1834,7 @@ export default function Diy() {
             <View className="flex flex-col gap-1 rounded-lg border border-[#F4C9A8] bg-[#FFF3E8] p-3">
               <Text className="text-xs font-semibold text-[#B4550F]">上传前请注意</Text>
               <Text className="text-xs leading-5 text-[#8A5A32]">
-                照片会先经抖音内容安全接口检测，通过后才会进入画布。
+                本页已接入抖音内容安全检测接口（图片检测 + 文字检测），照片会先经接口检测，通过后才会进入画布。
               </Text>
               <Text className="text-xs leading-5 text-[#8A5A32]">
                 含色情低俗、赌博及导流、毒品宣传或交易、涉政违法违规、暴恐极端、血腥暴力、惊悚恐怖等内容的图片不予过审，也不会展示或保存。

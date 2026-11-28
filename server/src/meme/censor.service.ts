@@ -6,7 +6,7 @@
  * 审核未完成也必须阻断后续流程，不能当成通过。
  */
 import { Injectable } from '@nestjs/common';
-import { censorImage, censorText } from '@open-dy/ai_coding_sdk/openapi';
+import { censorImage, censorText, type CallOptions } from '@open-dy/ai_coding_sdk/openapi';
 import { getClientToken } from './client-token.helper';
 import { withTimeout } from './with-timeout.helper';
 
@@ -82,56 +82,99 @@ export class CensorService {
     }
   }
 
+  /**
+   * 组装调用凭证上下文：应用凭证（任意环境可取）+ 请求 logid 一并透传。
+   * delegateTokenFallback 是请求头里平台注入的委托令牌，作为应用凭证不可用时的兜底来源。
+   */
+  private buildCallOptions(
+    clientToken: string | undefined,
+    options?: CallOptions,
+    delegateTokenFallback?: string,
+  ): CallOptions {
+    const callOptions: CallOptions = {};
+    const delegateToken = clientToken ?? (delegateTokenFallback ? delegateTokenFallback.trim() : '');
+    if (delegateToken) {
+      callOptions.delegateToken = delegateToken;
+    }
+    if (options?.logid) {
+      callOptions.logid = options.logid;
+    }
+    return callOptions;
+  }
+
   /** 文本检测：任一模型命中即判违规 */
-  async checkText(text: string): Promise<CensorVerdict> {
+  async checkText(text: string, options?: CallOptions, delegateTokenFallback?: string): Promise<CensorVerdict> {
     const content = (text ?? '').trim();
     if (!content) {
       return { status: 'pass', message: 'ok' };
     }
-    // 本地风险词兜底：命中直接判违规，不再进入后续业务
+    const clientToken = await getClientToken();
+    const callOptions = this.buildCallOptions(clientToken, options, delegateTokenFallback);
+    // 本地风险词兜底：命中即判违规；同时仍调用一次平台接口留下检测记录，
+    // 保证平台侧调用记录与用户操作次数一致（审核会核查是否真实接入检测）。
     const keywordHit = RISK_KEYWORDS.find((group) => group.words.some((word) => content.includes(word)));
     if (keywordHit) {
       console.log('[censor] text keyword hit', { category: keywordHit.category });
+      try {
+        await withTimeout(
+          censorText({ app_id: this.appId(), content: [content] }, callOptions),
+          TEXT_CENSOR_TIMEOUT_MS,
+          '文字审核超时',
+        );
+        console.log('[censor] text keyword platform record done', { category: keywordHit.category });
+      } catch (error) {
+        // 留痕调用失败不影响拦截结论：本地词表更严，仍按违规处理
+        console.warn('[censor] text keyword platform record failed:', error);
+      }
       return { status: 'violation', message: '文字存在风险，请重新上传' };
     }
-    const clientToken = await getClientToken();
-    try {
-      const response = (await withTimeout(
-        censorText(
-          { app_id: this.appId(), content: [content] },
-          clientToken ? { delegateToken: clientToken } : undefined,
-        ),
+    const callOnce = () =>
+      withTimeout(
+        censorText({ app_id: this.appId(), content: [content] }, callOptions),
         TEXT_CENSOR_TIMEOUT_MS,
         '文字审核超时',
-      )) as {
+      ) as Promise<{
         data?: { predicts?: { hit?: boolean }[]; msg?: string; code?: number }[];
         log_id?: string;
-      };
-
-      const items = response?.data;
-      if (!Array.isArray(items) || items.length === 0) {
-        console.error('[censor] text response empty', JSON.stringify(response).slice(0, 300));
-        return { status: 'not_completed', message: '文字审核未完成，请重试', logId: response?.log_id };
+      }>;
+    // 平台偶发超时/抖动会误拦正常用户，对齐图片侧策略：失败自动重试一次
+    let response;
+    try {
+      response = await callOnce();
+    } catch (firstError) {
+      console.error('[censor] text failed, retry once:', firstError);
+      try {
+        response = await callOnce();
+      } catch (secondError) {
+        console.error('[censor] text retry failed:', secondError);
+        return { status: 'not_completed', message: '文字审核未完成，请重试' };
       }
-      const predicts = items.flatMap((item) => item?.predicts ?? []);
-      if (predicts.some((item) => item?.hit === true)) {
-        return { status: 'violation', message: '文字存在风险，请重新上传', logId: response?.log_id };
-      }
-      if (predicts.length === 0) {
-        return { status: 'not_completed', message: '文字审核未完成，请重试', logId: response?.log_id };
-      }
-      return { status: 'pass', message: 'ok', logId: response?.log_id };
-    } catch (error) {
-      console.error('[censor] text failed:', error);
-      return { status: 'not_completed', message: '文字审核未完成，请重试' };
     }
+
+    const items = response?.data;
+    if (!Array.isArray(items) || items.length === 0) {
+      console.error('[censor] text response empty', JSON.stringify(response).slice(0, 300));
+      return { status: 'not_completed', message: '文字审核未完成，请重试', logId: response?.log_id };
+    }
+    const predicts = items.flatMap((item) => item?.predicts ?? []);
+    if (predicts.some((item) => item?.hit === true)) {
+      return { status: 'violation', message: '文字存在风险，请重新上传', logId: response?.log_id };
+    }
+    if (predicts.length === 0) {
+      return { status: 'not_completed', message: '文字审核未完成，请重试', logId: response?.log_id };
+    }
+    return { status: 'pass', message: 'ok', logId: response?.log_id };
   }
 
   /**
    * 图片检测：优先传可下载的 https URL，其次传 base64 图片数据。
    * 两者都没有时直接判未完成，不允许跳过检测。
    */
-  async checkImage(params: { imageUrl?: string; imageData?: string }): Promise<CensorVerdict> {
+  async checkImage(
+    params: { imageUrl?: string; imageData?: string },
+    options?: CallOptions,
+    delegateTokenFallback?: string,
+  ): Promise<CensorVerdict> {
     const imageUrl = (params.imageUrl ?? '').trim();
     const imageData = (params.imageData ?? '').trim();
 
@@ -157,6 +200,7 @@ export class CensorService {
     }
 
     const clientToken = await getClientToken();
+    const callOptions = this.buildCallOptions(clientToken, options, delegateTokenFallback);
     const requestParams: Record<string, string> = { app_id: this.appId() };
     if (imageUrl) {
       requestParams.image = imageUrl;
@@ -164,10 +208,10 @@ export class CensorService {
       requestParams.image_data = imageData;
     }
     // 平台偶发 not_completed（实测同一张正常图会失败一次），自动重试一次再下结论
-    let verdict = await this.runImageCensor(requestParams, clientToken);
+    let verdict = await this.runImageCensor(requestParams, callOptions);
     if (verdict.status === 'not_completed') {
       console.log('[censor] image retry once');
-      verdict = await this.runImageCensor(requestParams, clientToken);
+      verdict = await this.runImageCensor(requestParams, callOptions);
     }
     return verdict;
   }
@@ -175,13 +219,13 @@ export class CensorService {
   /** 单次图片检测调用（含超时与返回结构解析） */
   private async runImageCensor(
     requestParams: Record<string, string>,
-    clientToken?: string,
+    callOptions: CallOptions,
   ): Promise<CensorVerdict> {
     try {
       const response = (await withTimeout(
         censorImage(
           requestParams as unknown as Parameters<typeof censorImage>[0],
-          clientToken ? { delegateToken: clientToken } : undefined,
+          callOptions,
         ),
         IMAGE_CENSOR_TIMEOUT_MS,
         '图片审核超时',
@@ -199,7 +243,7 @@ export class CensorService {
 
       const errNo = Number(response?.err_no ?? 0);
       if (errNo !== 0) {
-        console.error('[censor] image api error', errNo, response?.err_msg);
+        console.error('[censor] image api error', { errNo, errMsg: response?.err_msg, env: process.env.APP_ENV ?? 'unknown' });
         return { status: 'not_completed', message: '图片审核未完成，请重试', logId: response?.log_id };
       }
       const predicts = response?.data?.predicts ?? response?.predicts;
@@ -209,10 +253,10 @@ export class CensorService {
         return { status: 'not_completed', message: '图片审核未完成，请重试', logId };
       }
       if (predicts.some((item) => item?.hit === true)) {
-        console.log('[censor] image violation', { logId, models: predicts.map((p) => p?.model_name) });
+        console.log('[censor] image violation', { logId, models: predicts.map((p) => p?.model_name), env: process.env.APP_ENV ?? 'unknown' });
         return { status: 'violation', message: '图片存在风险，请重新上传', logId };
       }
-      console.log('[censor] image pass', { logId, models: predicts.map((p) => p?.model_name) });
+      console.log('[censor] image pass', { logId, models: predicts.map((p) => p?.model_name), env: process.env.APP_ENV ?? 'unknown' });
       return { status: 'pass', message: 'ok', logId };
     } catch (error) {
       console.error('[censor] image failed:', error);

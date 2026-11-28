@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Post, Query } from '@nestjs/common';
 import { MemeService } from './meme.service';
 import { InspireService } from './inspire.service';
 import { PetService } from './pet.service';
@@ -25,7 +25,11 @@ export class MemeController {
    */
   @Post('meme/censor/text')
   @HttpCode(200)
-  async censorUserText(@Body() body: { text?: string }) {
+  async censorUserText(
+    @Body() body: { text?: string },
+    @Headers('x-tt-logid') logid?: string,
+    @Headers('x-dy-delegatetoken') delegateToken?: string,
+  ) {
     const text = typeof body?.text === 'string' ? body.text.trim() : '';
     if (!text) {
       return { success: true, data: { status: 'pass', message: 'ok' } };
@@ -33,7 +37,8 @@ export class MemeController {
     if (text.length > 500) {
       return { success: false, error: '文字太长啦，控制在 500 字以内' };
     }
-    const verdict = await this.censorService.checkText(text);
+    // 鉴权上下文全链路透传：logid 便于平台侧定位，delegateToken 作为应用凭证的兜底来源
+    const verdict = await this.censorService.checkText(text, { logid }, delegateToken);
     return { success: true, data: verdict };
   }
 
@@ -43,13 +48,18 @@ export class MemeController {
    */
   @Post('meme/censor/image')
   @HttpCode(200)
-  async censorUserImage(@Body() body: { imageUrl?: string; imageData?: string }) {
+  async censorUserImage(
+    @Body() body: { imageUrl?: string; imageData?: string },
+    @Headers('x-tt-logid') logid?: string,
+    @Headers('x-dy-delegatetoken') delegateToken?: string,
+  ) {
     const imageUrl = typeof body?.imageUrl === 'string' ? body.imageUrl.trim() : '';
     const imageData = typeof body?.imageData === 'string' ? body.imageData.trim() : '';
     if (!imageUrl && !imageData) {
       return { success: false, error: '没有收到图片，请重新上传' };
     }
-    const verdict = await this.censorService.checkImage({ imageUrl, imageData });
+    // 鉴权上下文全链路透传：logid 便于平台侧定位，delegateToken 作为应用凭证的兜底来源
+    const verdict = await this.censorService.checkImage({ imageUrl, imageData }, { logid }, delegateToken);
     return { success: true, data: verdict };
   }
 
