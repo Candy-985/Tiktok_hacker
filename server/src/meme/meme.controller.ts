@@ -3,6 +3,7 @@ import { MemeService } from './meme.service';
 import { InspireService } from './inspire.service';
 import { PetService } from './pet.service';
 import { BattleService } from './battle.service';
+import { CensorService } from './censor.service';
 
 /**
  * 表情包工厂业务接口：情绪维度 + 设计稿库 + AI 灵感工坊 + 噜噜 AI 宠物 + 斗图军师。
@@ -15,7 +16,42 @@ export class MemeController {
     private readonly inspireService: InspireService,
     private readonly petService: PetService,
     private readonly battleService: BattleService,
+    private readonly censorService: CensorService,
   ) {}
+
+  /**
+   * 文本内容安全检测：前端在保存/生成/展示用户输入的文字之前调用。
+   * 命中风险返回 violation，审核未完成返回 not_completed，两种情况都必须阻断后续流程。
+   */
+  @Post('meme/censor/text')
+  @HttpCode(200)
+  async censorUserText(@Body() body: { text?: string }) {
+    const text = typeof body?.text === 'string' ? body.text.trim() : '';
+    if (!text) {
+      return { success: true, data: { status: 'pass', message: 'ok' } };
+    }
+    if (text.length > 500) {
+      return { success: false, error: '文字太长啦，控制在 500 字以内' };
+    }
+    const verdict = await this.censorService.checkText(text);
+    return { success: true, data: verdict };
+  }
+
+  /**
+   * 图片内容安全检测：前端在展示/合成用户上传图片之前调用。
+   * 传 imageUrl（可下载的 https 地址）或 imageData（base64），两者都没有则判审核未完成。
+   */
+  @Post('meme/censor/image')
+  @HttpCode(200)
+  async censorUserImage(@Body() body: { imageUrl?: string; imageData?: string }) {
+    const imageUrl = typeof body?.imageUrl === 'string' ? body.imageUrl.trim() : '';
+    const imageData = typeof body?.imageData === 'string' ? body.imageData.trim() : '';
+    if (!imageUrl && !imageData) {
+      return { success: false, error: '没有收到图片，请重新上传' };
+    }
+    const verdict = await this.censorService.checkImage({ imageUrl, imageData });
+    return { success: true, data: verdict };
+  }
 
   @Get('meme/moods')
   @HttpCode(200)

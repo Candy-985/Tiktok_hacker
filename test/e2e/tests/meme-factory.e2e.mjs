@@ -541,7 +541,10 @@ test('落地页动图专区：二次创作携基底图进 DIY 工坊', { tags: [
   await page.locator(remixBtn.id).click();
   await page.waitForText('第 2 步 · 选风格', { timeoutMs: 10000 });
   await expect(page).toHaveRoute('pages/diy/index');
-  // 基底图已是照片源：风格卡预览不再显示「预览」占位
+  // 基底图先经「下载本地化 → 内容检测 → 渲染」异步链路，占位在此期间显示；
+  // 等占位文本消失再断言（覆盖 CDN 首次回源较慢的窗口），同时确认仍在第 2 步（防下载失败回退误判）
+  await page.waitForText('预览', { absent: true, timeoutMs: 20000 });
+  await expect(page).toContainText('第 2 步 · 选风格');
   const diySnap = await page.snapshot();
   const previewPlaceholder = diySnap.text.includes('预览');
   if (previewPlaceholder) {

@@ -11,7 +11,7 @@ import './pet-companion.css'
 
 /** 噜噜头像：水豚噜噜原型基准正面大脸（光洁无鼻脸型、头顶小橘子、大呆萌圆眼；CDN 独立资源，圆形裁切后即悬浮球头像） */
 const PET_AVATAR =
-  'https://lf-aihub.douyinpic.com/obj/developer/card_7710648780945099547_ext/imagex-q75/53f381e48bc0.png'
+  'https://lf-aihub.douyinpic.com/obj/developer/card_7710648780945099547_ext/117a051ba97a.png'
 
 /** 情绪 id → 噜噜联动反馈文案 */
 const MOOD_REACTION_BY_ID: Record<string, string> = {

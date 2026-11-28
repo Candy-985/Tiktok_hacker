@@ -94,8 +94,8 @@ importers:
         specifier: ^9.18.0
         version: 9.39.5
       '@open-dy/vibecoding-cli':
-        specifier: ^0.1.30
-        version: 0.1.30(@open-dy/vibecoding-sdk-taro@0.1.23(bb2fb1d6bf49fec68865e6d4d90ca665))
+        specifier: ^0.1.31
+        version: 0.1.31(@open-dy/vibecoding-sdk-taro@0.1.23(bb2fb1d6bf49fec68865e6d4d90ca665))
       '@tailwindcss/postcss':
         specifier: ^4.2.1
         version: 4.3.2
@@ -2257,8 +2257,8 @@ packages:
       '@tarojs/components': ^4.2.0
       react: ^18.0.0
 
-  '@open-dy/vibecoding-cli@0.1.30':
-    resolution: {integrity: sha512-Vr/+xS5GbJ6Z8vpFUmbek0RgsM3cDbdUlNVCWp19QmOdWJMB8KNCEIGCEhAF3r2pn6p2kp2JGzL7hvRzHsgLpQ==}
+  '@open-dy/vibecoding-cli@0.1.31':
+    resolution: {integrity: sha512-aT978+YgtWInoiIfo1z0FZ6hhBFWqEw01AF8lmbYLePt2GkveJolkqnf7fCwJcqbBSyTkxTi/fSNNOYf98dTDA==}
     engines: {node: '>=18'}
     hasBin: true
     peerDependencies:
@@ -3709,8 +3709,8 @@ packages:
     engines: {node: '>=6.0.0'}
     hasBin: true
 
-  baseline-browser-mapping@2.11.39:
-    resolution: {integrity: sha512-Q9buOYhr2ggrEZpImICecZTJHCCd8yXkRUokFlUEQ8uiD6oP82F4W4jWnhOHZYV+wlvrC51V7Wy0ULyWjil5Wg==}
+  baseline-browser-mapping@2.11.40:
+    resolution: {integrity: sha512-WJhaQ3kW5+5BpOduI64ewvykhCyK/IHHG5jCIzivmW2nkYPRowUjs0DbBXY4CAr1LLrN7QEzZGL9727aXH9sJA==}
     engines: {node: '>=6.0.0'}
     hasBin: true
 
@@ -4272,8 +4272,8 @@ packages:
   electron-to-chromium@1.5.392:
     resolution: {integrity: sha512-1yQq3VQCZRwsnYc67Oc+1fge6Lwtn0hzi6zmEVkB61Zx21kTbwJAW4dFLadl5Rc1tKhG/kSpYXnfiAhu0f0a1g==}
 
-  electron-to-chromium@1.5.494:
-    resolution: {integrity: sha512-Tph7ohL4Xc0ft3DXElYEIVTmPI3H0MtPCTdgtz5AwWGZG6q+vMiT3IzJ3RJX/HJQ8pYzeimQyvi6SsBTOS0nyQ==}
+  electron-to-chromium@1.5.495:
+    resolution: {integrity: sha512-dZcmtNbDI5oeT9uP9Z+D7h/H5C1mvBewDTLgZgo9WgyPmqOXSt2cmoCK99evPygUOn9lyXZ4w0Eb8APrkBjqBA==}
 
   emoji-regex@8.0.0:
     resolution: {integrity: sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==}
@@ -5759,8 +5759,8 @@ packages:
     resolution: {integrity: sha512-wRNIrw4DmVLKQlbgOMdkMx27Wrpzes2hh5Jtbi2bjPd+4wJstWIqP5A+lscnqbm0xxmT5Bpg8Lec5ItEBwx6BQ==}
     engines: {node: '>=18'}
 
-  node-releases@2.0.65:
-    resolution: {integrity: sha512-PfvofsGQ+MiOQIPkX9fU8ELUWmy5zL74CdQaph/ismKszfFkfwXaw0cGiwbwym2hT9k5+mdyl8O5WQ1MD8EHmA==}
+  node-releases@2.0.66:
+    resolution: {integrity: sha512-uSMWN9/XtWzxaE0d9ZNHe00Hda6028AXH3WRjTsK71neiPCSeL5nGSD9MXTQX/6Qx0k7Op1AyyinmIUw9fBzrg==}
     engines: {node: '>=18'}
 
   normalize-path@3.0.0:
@@ -9418,7 +9418,7 @@ snapshots:
       '@tarojs/components': 4.2.0(@tarojs/helper@4.2.0)(@types/react@18.3.31)(postcss@8.5.19)(rollup@3.30.0)(webpack@5.106.2(@swc/core@1.3.96)(lightningcss@1.32.0)(postcss@8.5.19))
       react: 18.3.1
 
-  '@open-dy/vibecoding-cli@0.1.30(@open-dy/vibecoding-sdk-taro@0.1.23(bb2fb1d6bf49fec68865e6d4d90ca665))':
+  '@open-dy/vibecoding-cli@0.1.31(@open-dy/vibecoding-sdk-taro@0.1.23(bb2fb1d6bf49fec68865e6d4d90ca665))':
     dependencies:
       '@babel/parser': 7.29.15
       ajv: 8.20.0
@@ -10972,7 +10972,7 @@ snapshots:
 
   baseline-browser-mapping@2.10.43: {}
 
-  baseline-browser-mapping@2.11.39: {}
+  baseline-browser-mapping@2.11.40: {}
 
   big.js@5.2.2: {}
 
@@ -11030,10 +11030,10 @@ snapshots:
 
   browserslist@4.29.0:
     dependencies:
-      baseline-browser-mapping: 2.11.39
+      baseline-browser-mapping: 2.11.40
       caniuse-lite: 1.0.30001828
-      electron-to-chromium: 1.5.494
-      node-releases: 2.0.65
+      electron-to-chromium: 1.5.495
+      node-releases: 2.0.66
       update-browserslist-db: 1.4.0(browserslist@4.29.0)
 
   buffer-alloc-unsafe@1.1.0: {}
@@ -11606,7 +11606,7 @@ snapshots:
 
   electron-to-chromium@1.5.392: {}
 
-  electron-to-chromium@1.5.494: {}
+  electron-to-chromium@1.5.495: {}
 
   emoji-regex@8.0.0: {}
 
@@ -13324,7 +13324,7 @@ snapshots:
 
   node-releases@2.0.51: {}
 
-  node-releases@2.0.65: {}
+  node-releases@2.0.66: {}
 
   normalize-path@3.0.0: {}
 

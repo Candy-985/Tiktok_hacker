@@ -5,10 +5,10 @@
  */
 import { Injectable } from '@nestjs/common';
 import { generate, type GenerateRequest } from '@open-dy/ai_coding_sdk/ai_platform_llm';
-import { censorText } from '@open-dy/ai_coding_sdk/openapi';
 import { extractGenerateText, GenerateTextError } from './generate-text.helper';
 import { getClientToken } from './client-token.helper';
-import { CENSOR_TIMEOUT_MS, GENERATE_TIMEOUT_MS, withTimeout } from './with-timeout.helper';
+import { GENERATE_TIMEOUT_MS, withTimeout } from './with-timeout.helper';
+import { CensorService } from './censor.service';
 import { MEME_DESIGNS, SCENE_TAGS, type MemeDesign } from './meme.constants';
 
 /** 兜底文本模型（文本场景固定兜底） */
@@ -40,24 +40,17 @@ const SYSTEM_PROMPT = `你是「斗图军师」，表情包工厂里的斗图战
 
 @Injectable()
 export class BattleService {
+  constructor(private readonly censorService: CensorService) {}
+
   /** 斗图军师出招：根据对方话术从款式库选出 3 款三连 */
   async pickMoves(message: string): Promise<BattleMove[]> {
     // DEV 本地无委托令牌时用应用侧 client_token 兜底；线上云调用由平台注入鉴权
     const clientToken = await getClientToken();
 
-    // 内容安全前置：输入文本先检测，未通过或未完成时中断
-    const censorResponse = await withTimeout(
-      censorText(
-        { app_id: process.env.APP_ID ?? '', content: [message] },
-        clientToken ? { delegateToken: clientToken } : undefined,
-      ),
-      CENSOR_TIMEOUT_MS,
-      '内容检测超时了，再试一次',
-    );
-    const predicts = censorResponse?.data?.[0]?.predicts ?? [];
-    const hitViolation = predicts.some((item) => item?.hit === true);
-    if (hitViolation) {
-      throw new Error('这句话军师接不了，换个说法试试');
+    // 内容安全前置：命中风险或审核未完成都中断（提示文案与平台要求一致）
+    const verdict = await this.censorService.checkText(message);
+    if (verdict.status !== 'pass') {
+      throw new Error(verdict.message);
     }
 
     const catalog = this.buildCatalog();
@@ -99,11 +92,23 @@ export class BattleService {
     return this.fallbackMoves(message);
   }
 
-  /** 构建给模型的款式清单文本（id｜场景｜款名｜配文） */
+  /**
+   * 构建给模型的款式清单文本（id｜场景｜款名｜配文）。
+   * 只给每个聊天场景挑 2 款代表款：80 条全量塞进 prompt 会显著拉高首字延迟，
+   * 预览代理对长请求更容易超时；模型只需要看到「有哪些风格可选」。
+   */
   private buildCatalog(): string {
-    return MEME_DESIGNS.map(
-      (design) => `${design.id}｜${design.sceneTag}｜${design.title}｜${design.caption}`,
-    ).join('\n');
+    const picked = new Map<string, number>();
+    const lines: string[] = [];
+    for (const design of MEME_DESIGNS) {
+      const used = picked.get(design.sceneTag) ?? 0;
+      if (used >= 2) {
+        continue;
+      }
+      picked.set(design.sceneTag, used + 1);
+      lines.push(`${design.id}｜${design.sceneTag}｜${design.title}｜${design.caption}`);
+    }
+    return lines.join('\n');
   }
 
   /** 从模型输出中解析 JSON 数组并校验 id 在库内 */

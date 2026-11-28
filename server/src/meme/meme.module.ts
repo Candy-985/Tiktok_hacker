@@ -4,10 +4,11 @@ import { MemeService } from './meme.service';
 import { InspireService } from './inspire.service';
 import { PetService } from './pet.service';
 import { BattleService } from './battle.service';
+import { CensorService } from './censor.service';
 
 @Module({
   controllers: [MemeController],
-  providers: [MemeService, InspireService, PetService, BattleService],
-  exports: [MemeService, InspireService, PetService, BattleService],
+  providers: [MemeService, InspireService, PetService, BattleService, CensorService],
+  exports: [MemeService, InspireService, PetService, BattleService, CensorService],
 })
 export class MemeModule {}

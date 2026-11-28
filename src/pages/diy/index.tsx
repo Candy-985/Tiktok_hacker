@@ -10,6 +10,7 @@ import { Network } from '@/network'
 import { eventBus } from '@/lib/event-bus'
 import { dataUrlToLocalFile, saveFileToAlbum } from '@/lib/album'
 import { describeEmojiPackageResult, saveToEmojiPackage } from '@/lib/emoji-package'
+import { censorLocalImage, censorRemoteImage, censorTextRemote, showCensorBlocked } from '@/lib/censor'
 import { getFavorites, getLastBaked } from '@/lib/meme-store'
 import {
   STYLE_RECIPES,
@@ -207,6 +208,17 @@ export default function Diy() {
 
   const [photo, setPhoto] = useState('')
   const [photoSource, setPhotoSource] = useState<'sample' | 'local' | ''>('')
+  /**
+   * 图片检测状态机（两个入口共用）：
+   * checking 检测中（画布占位、图片不进任何预览）→ pass 通过才上画布
+   * violation 命中风险 → failed 检测失败（断网/超时/接口异常/结果不明确）
+   * auditSeq 保证结果只作用于本次选中的那张图（A 的迟到结果不能放行 B）
+   */
+  const [photoAudit, setPhotoAudit] = useState<{
+    seq: number
+    status: 'idle' | 'checking' | 'pass' | 'violation' | 'failed'
+  }>({ seq: 0, status: 'idle' })
+  const auditSeqRef = useRef(0)
   const [ratioId, setRatioId] = useState<string>('ratio-1-1')
   /** 自动档时记录原图宽高（用于画幅与说明） */
   const [originSize, setOriginSize] = useState<{ width: number; height: number } | null>(null)
@@ -800,14 +812,28 @@ export default function Diy() {
       }
       if (/^https?:\/\//.test(baseImage)) {
         // 网络基底图先本地化，预览与 Canvas 均使用本地临时文件
-        void downloadToTemp(baseImage).then((tempPath) => {
-          if (tempPath) {
-            beginRemix(tempPath)
-          } else {
+        void downloadToTemp(baseImage).then(async (tempPath) => {
+          if (!tempPath) {
             console.error('[diy] remix base image localize failed')
             Taro.showToast({ title: '基底图加载失败，稍后再试', icon: 'none', duration: 1500 })
             setStep(1)
+            return
           }
+          // 基底图来自平台内容库，仍按平台要求走一次图片检测：命中风险不展示
+          const verdict = await censorRemoteImage(baseImage)
+          if (verdict === 'violation') {
+            showCensorBlocked('violation', 'image')
+            setStep(1)
+            return
+          }
+          if (verdict !== 'pass') {
+            // 与用户上传同一规则：未明确通过就不进画布
+            console.warn('[diy] remix base censor blocked:', verdict)
+            showCensorBlocked(verdict, 'image')
+            setStep(1)
+            return
+          }
+          beginRemix(tempPath)
         })
       } else {
         beginRemix(baseImage)
@@ -872,29 +898,84 @@ export default function Diy() {
 
   const useSamplePhoto = useCallback(() => {
     if (!samplePhoto) return
-    setPhoto(samplePhoto)
-    setPhotoSource('sample')
+    // 示例素材同样走一次图片检测（平台素材通常秒过）；命中风险不展示，
+    // 检测未完成时仍可使用示例图，避免审核服务抖动把演示流程卡死。
+    const seq = auditSeqRef.current + 1
+    auditSeqRef.current = seq
+    setPhoto('')
+    setPhotoSource('')
     setDecors([])
     setSelection(null)
-    setStep(2)
-    void getPhotoSize(samplePhoto).then((size) => {
-      if (size) applyPhotoRatio(size.width, size.height)
+    setStep(1)
+    setPhotoAudit({ seq, status: 'checking' })
+    void censorRemoteImage(samplePhoto).then((verdict) => {
+      if (seq !== auditSeqRef.current) return
+      if (verdict !== 'pass') {
+        // 与用户上传同一条规则：未明确通过就不展示、不可使用
+        setPhotoAudit({ seq, status: verdict === 'violation' ? 'violation' : 'failed' })
+        showCensorBlocked(verdict, 'image')
+        return
+      }
+      setPhotoAudit({ seq, status: 'pass' })
+      setPhoto(samplePhoto)
+      setPhotoSource('sample')
+      setStep(2)
+      void getPhotoSize(samplePhoto).then((size) => {
+        if (size) applyPhotoRatio(size.width, size.height)
+      })
     })
   }, [samplePhoto, applyPhotoRatio])
 
-  const handlePick = useCallback(
+  /**
+   * 两个入口（从相册选 / 拍一张）共用同一套检测流程：
+   * 选图 → 压缩 → 送服务端 censorImage 检测 → 只有明确通过才把图片送进画布。
+   * 检测中先清空画布与旧图，避免待检图片在预览/缩略图/合成结果里闪现。
+   */
+  const startPhotoAudit = useCallback(
     async (source: 'album' | 'camera') => {
       const raw = await pickPhoto(source)
-      if (!raw) return
-      const finalPath = await compressIfNeeded(raw)
-      setPhoto(finalPath)
-      setPhotoSource('local')
+      if (!raw) {
+        // 用户取消相册/拍照：作废进行中的检测并恢复可继续操作的状态
+        auditSeqRef.current += 1
+        setPhotoAudit((prev) => ({ seq: prev.seq, status: prev.status === 'checking' ? 'idle' : prev.status }))
+        return
+      }
+      const seq = auditSeqRef.current + 1
+      auditSeqRef.current = seq
+      setPhoto('')
+      setPhotoSource('')
       setDecors([])
       setSelection(null)
-      setStep(2)
-      void getPhotoSize(finalPath).then((size) => {
-        if (size) applyPhotoRatio(size.width, size.height)
-      })
+      setStep(1)
+      setPhotoAudit({ seq, status: 'checking' })
+
+      let verdict: Awaited<ReturnType<typeof censorLocalImage>> = 'not_completed'
+      try {
+        const finalPath = await compressIfNeeded(raw)
+        verdict = await censorLocalImage(finalPath)
+        // 连续换图：结果只对本次这张图生效，迟到的结果直接丢弃
+        if (seq !== auditSeqRef.current) {
+          console.log('[diy] photo audit result discarded (stale):', { seq, verdict })
+          return
+        }
+        if (verdict === 'pass') {
+          setPhoto(finalPath)
+          setPhotoSource('local')
+          setPhotoAudit({ seq, status: 'pass' })
+          setStep(2)
+          void getPhotoSize(finalPath).then((size) => {
+            if (size) applyPhotoRatio(size.width, size.height)
+          })
+          return
+        }
+        setPhotoAudit({ seq, status: verdict === 'violation' ? 'violation' : 'failed' })
+        showCensorBlocked(verdict, 'image')
+      } catch (error) {
+        console.error('[diy] photo audit failed', error)
+        if (seq !== auditSeqRef.current) return
+        setPhotoAudit({ seq, status: 'failed' })
+        showCensorBlocked('not_completed', 'image')
+      }
     },
     [applyPhotoRatio],
   )
@@ -1113,8 +1194,8 @@ export default function Diy() {
             ),
           )
 
-          // 6. 配文（自由变换：位置/缩放/旋转，粗体描边）
-          const text = caption.trim()
+          // 6. 配文（自由变换：位置/缩放/旋转，粗体描边）；未通过内容安全检测的配文不上画布
+          const text = captionStatus === 'pass' ? caption.trim() : ''
           if (text) {
             const t = captionTransform
             const fontSize = Math.round(64 * t.scale * (Math.min(width, height) / 1080) * 1.5)
@@ -1246,8 +1327,54 @@ export default function Diy() {
     setSaveResult({ kind: 'fail', reason, dataUrl })
   }, [])
 
+  /** 配文送审状态：只有 pass 才展示/合成，checking 与 blocked 都不上屏（平台要求风险文字不展示） */
+  const [captionStatus, setCaptionStatus] = useState<'idle' | 'checking' | 'pass' | 'blocked'>('idle')
+
+  useEffect(() => {
+    const text = caption.trim()
+    if (!text) {
+      setCaptionStatus('idle')
+      return
+    }
+    setCaptionStatus('checking')
+    let cancelled = false
+    const timer = setTimeout(() => {
+      void censorTextRemote(text).then((verdict) => {
+        if (cancelled) return
+        setCaptionStatus(verdict === 'pass' ? 'pass' : 'blocked')
+      })
+    }, 500)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [caption])
+
+  /** 可以上屏/合成的配文：未通过审核一律按空处理 */
+  const safeCaption = captionStatus === 'pass' ? caption.trim() : ''
+
+  /** 配文送审：命中风险或审核未完成都阻断，避免带着风险文案去合成/保存 */
+  const ensureCaptionSafe = useCallback(async (): Promise<boolean> => {
+    const text = caption.trim()
+    if (!text) return true
+    const verdict = await censorTextRemote(text)
+    if (verdict === 'pass') {
+      setCaptionStatus('pass')
+      return true
+    }
+    setCaptionStatus('blocked')
+    showCensorBlocked(verdict, 'text')
+    return false
+  }, [caption])
+
   const handleGenerate = useCallback(async () => {
     if (!photo || saving) return
+    if (photoAudit.status !== 'pass') {
+      // 生成/保存前再校验一次检测状态，避免只依赖按钮显示
+      showCensorBlocked(photoAudit.status === 'violation' ? 'violation' : 'not_completed', 'image')
+      return
+    }
+    if (!(await ensureCaptionSafe())) return
     setSaving(true)
     const exportResult = await compositeToTempFile()
     if (!exportResult) {
@@ -1257,19 +1384,28 @@ export default function Diy() {
       return
     }
     await persistToAlbum(exportResult)
-  }, [photo, saving, compositeToTempFile, persistToAlbum])
+  }, [photo, saving, compositeToTempFile, persistToAlbum, ensureCaptionSafe])
 
   /** 在抖音上发布：先合成保存，存进相册后才把按钮切成「已存入相册」 */
   const handlePublishClick = useCallback(() => {
     if (!photo || saving) return
+    if (photoAudit.status !== 'pass') {
+      showCensorBlocked(photoAudit.status === 'violation' ? 'violation' : 'not_completed', 'image')
+      return
+    }
     console.log('[diy] publish click: ensure saved then open video publisher')
     publishIntentRef.current = true
     void handleGenerate()
-  }, [photo, saving, handleGenerate])
+  }, [photo, saving, handleGenerate, photoAudit.status])
 
   /** 一键存入抖音表情包：合成 → 直连表情包 API（若开放）/ 存相册 → 复制配文 */
   const handleEmojiPackage = useCallback(async () => {
     if (!photo || saving) return
+    if (photoAudit.status !== 'pass') {
+      showCensorBlocked(photoAudit.status === 'violation' ? 'violation' : 'not_completed', 'image')
+      return
+    }
+    if (!(await ensureCaptionSafe())) return
     setSaving(true)
     const exportResult = await compositeToTempFile()
     if (!exportResult) {
@@ -1304,7 +1440,7 @@ export default function Diy() {
       reason,
       dataUrl: 'dataUrl' in exportResult ? exportResult.dataUrl : undefined,
     })
-  }, [photo, saving, compositeToTempFile, caption])
+  }, [photo, saving, compositeToTempFile, caption, ensureCaptionSafe, photoAudit.status])
 
   /** 保存弹窗：失败时打开设置页授权相册 */
   const handleOpenAuth = useCallback(() => {
@@ -1471,8 +1607,8 @@ export default function Diy() {
                     </View>
                   )
                 })}
-                {/* 配文：与装饰同一套素材级手势 */}
-                {caption.trim() ? (
+                {/* 配文：与装饰同一套素材级手势；未通过内容安全检测的配文不展示 */}
+                {safeCaption ? (
                   <View
                     id="diy-caption-placed"
                     className={`diy-caption-placed ${selection?.type === 'caption' ? 'is-selected' : ''}`}
@@ -1501,7 +1637,7 @@ export default function Diy() {
                         textShadow: `0 0 3px ${activeTextStyle.stroke}, 0 0 3px ${activeTextStyle.stroke}, 0 0 3px ${activeTextStyle.stroke}`,
                       }}
                     >
-                      {caption.trim()}
+                      {safeCaption}
                     </Text>
                     {selection?.type === 'caption' ? (
                       <>
@@ -1533,8 +1669,16 @@ export default function Diy() {
             </View>
           ) : (
             <View className="flex h-56 flex-col items-center justify-center gap-2 rounded-lg bg-[#FFF7EE]">
-              <Text className="text-3xl">📸</Text>
-              <Text className="text-sm text-[#6B6F76]">先选一张照片，工厂才能开工</Text>
+              <Text className="text-3xl">{photoAudit.status === 'checking' ? '⏳' : '📸'}</Text>
+              <Text className="text-sm text-[#6B6F76]">
+                {photoAudit.status === 'checking'
+                  ? '正在检测图片，请稍候'
+                  : photoAudit.status === 'violation'
+                    ? '图片存在风险，请重新上传'
+                    : photoAudit.status === 'failed'
+                      ? '暂时无法完成图片检测，请稍后重试'
+                      : '先选一张照片，工厂才能开工'}
+              </Text>
             </View>
           )}
           <View className="flex items-center justify-between">
@@ -1560,28 +1704,46 @@ export default function Diy() {
         {step === 1 ? (
           <View className="flex flex-col gap-3 rounded-xl bg-white p-4">
             <Text className="text-base font-semibold text-[#161823]">第 1 步 · 选照片</Text>
-            {assetsLoading ? (
-              <Text className="text-sm text-[#9A9FA6]">素材加载中…</Text>
-            ) : samplePhoto ? (
-              <View
-                className="flex items-center gap-3 rounded-lg bg-[#FFF7EE] p-3"
-                onClick={useSamplePhoto}
-              >
-                <View className="h-16 w-16 shrink-0 overflow-hidden rounded-lg">
-                  <Image src={samplePhoto} mode="aspectFill" className="h-full w-full" />
-                </View>
-                <View className="flex min-w-0 flex-1 flex-col">
-                  <Text className="text-sm font-medium text-[#161823]">没有自拍？用示例照片先玩</Text>
-                  <Text className="mt-0.5 text-xs text-[#9A9FA6]">工厂替你准备了一张上镜的自拍示例</Text>
-                </View>
-                <Text className="text-sm font-medium text-[#E86A2C]">开玩 →</Text>
+            {photoAudit.status === 'checking' ? (
+              // 检测中：整块换成状态卡，避免按钮与比例区之间出现无意义空档
+              <View className="flex flex-col items-center gap-2 rounded-lg bg-[#FFF7EE] px-3 py-6">
+                <Text className="text-2xl">⏳</Text>
+                <Text className="text-sm font-semibold text-[#E86A2C]">正在检测图片，请稍候</Text>
+                <Text className="text-xs text-[#9A9FA6]">检测通过后才会显示在画布上</Text>
               </View>
             ) : null}
+            {photoAudit.status === 'violation' ? (
+              <Text className="text-sm font-medium text-[#E86A2C]">图片存在风险，请重新上传</Text>
+            ) : null}
+            {photoAudit.status === 'failed' ? (
+              <Text className="text-sm font-medium text-[#E86A2C]">
+                暂时无法完成图片检测，请稍后重试
+              </Text>
+            ) : null}
+            {photoAudit.status === 'checking' ? null : (
+              <>
+                {assetsLoading ? (
+                  <Text className="text-sm text-[#9A9FA6]">素材加载中…</Text>
+                ) : samplePhoto ? (
+                  <View
+                    className="flex items-center gap-3 rounded-lg bg-[#FFF7EE] p-3"
+                    onClick={useSamplePhoto}
+                  >
+                    <View className="h-16 w-16 shrink-0 overflow-hidden rounded-lg">
+                      <Image src={samplePhoto} mode="aspectFill" className="h-full w-full" />
+                    </View>
+                    <View className="flex min-w-0 flex-1 flex-col">
+                      <Text className="text-sm font-medium text-[#161823]">没有自拍？用示例照片先玩</Text>
+                      <Text className="mt-0.5 text-xs text-[#9A9FA6]">工厂替你准备了一张上镜的自拍示例</Text>
+                    </View>
+                    <Text className="text-sm font-medium text-[#E86A2C]">开玩 →</Text>
+                  </View>
+                ) : null}
             <View className="flex gap-3">
               <View
                 className="flex flex-1 flex-col items-center gap-1 rounded-lg bg-[#FF8A3D] py-3"
                 onClick={() => {
-                  void handlePick('camera')
+                  void startPhotoAudit('camera')
                 }}
               >
                 <Text className="text-lg">🤳</Text>
@@ -1590,12 +1752,25 @@ export default function Diy() {
               <View
                 className="flex flex-1 flex-col items-center gap-1 rounded-lg border border-[#E86A2C] py-3"
                 onClick={() => {
-                  void handlePick('album')
+                  void startPhotoAudit('album')
                 }}
               >
                 <Text className="text-lg">🖼️</Text>
                 <Text className="text-sm font-semibold text-[#E86A2C]">从相册选</Text>
               </View>
+            </View>
+            {/* 上传前注意事项：与平台内容安全规则对齐，放在两个入口正下方 */}
+            <View className="flex flex-col gap-1 rounded-lg border border-[#F4C9A8] bg-[#FFF3E8] p-3">
+              <Text className="text-xs font-semibold text-[#B4550F]">上传前请注意</Text>
+              <Text className="text-xs leading-5 text-[#8A5A32]">
+                照片会先经抖音内容安全接口检测，通过后才会进入画布。
+              </Text>
+              <Text className="text-xs leading-5 text-[#8A5A32]">
+                含色情低俗、赌博及导流、毒品宣传或交易、涉政违法违规、暴恐极端、血腥暴力、惊悚恐怖等内容的图片不予过审，也不会展示或保存。
+              </Text>
+              <Text className="text-xs leading-5 text-[#8A5A32]">
+                图片中出现的文字同样需要合规；检测未通过请换一张重试。
+              </Text>
             </View>
             {/* 画幅比例选择 */}
             <View className="flex flex-col gap-1.5">
@@ -1619,6 +1794,8 @@ export default function Diy() {
                 选「自动」按你上传图片的原始比例出图；非标准比例会自动适配
               </Text>
             </View>
+              </>
+            )}
           </View>
         ) : null}
 
@@ -1771,6 +1948,9 @@ export default function Diy() {
         {step === 4 ? (
           <View className="flex flex-col gap-3 rounded-xl bg-white p-4">
             <Text className="text-base font-semibold text-[#161823]">第 4 步 · 写配文</Text>
+            <Text className="text-xs leading-5 text-[#8A5A32]">
+              配文会先过文字安全检测，含色情低俗、赌博导流、涉毒、涉政、暴恐、血腥暴力等违规内容不予过审，也不会显示在表情包上。
+            </Text>
             <Textarea
               value={caption}
               maxlength={12}
@@ -1780,6 +1960,14 @@ export default function Diy() {
                 setCaption(event.detail.value.slice(0, 12))
               }}
             />
+            {captionStatus === 'checking' ? (
+              <Text className="text-xs text-[#9A9FA6]">配文审核中，通过后才会显示在表情包上</Text>
+            ) : null}
+            {captionStatus === 'blocked' ? (
+              <Text className="text-xs text-[#E86A2C]">
+                文字存在风险，已暂不展示，换一句再试
+              </Text>
+            ) : null}
             <View className="flex flex-wrap gap-2">
               {TEXT_STYLES.map((style) => (
                 <View

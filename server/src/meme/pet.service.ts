@@ -5,10 +5,10 @@
  */
 import { Injectable } from '@nestjs/common';
 import { generate, type GenerateRequest } from '@open-dy/ai_coding_sdk/ai_platform_llm';
-import { censorText } from '@open-dy/ai_coding_sdk/openapi';
 import { extractGenerateText, GenerateTextError } from './generate-text.helper';
 import { getClientToken } from './client-token.helper';
-import { CENSOR_TIMEOUT_MS, GENERATE_TIMEOUT_MS, withTimeout } from './with-timeout.helper';
+import { GENERATE_TIMEOUT_MS, withTimeout } from './with-timeout.helper';
+import { CensorService } from './censor.service';
 
 /** 兜底文本模型（文本场景固定兜底） */
 const MODEL_TENANT = 'all';
@@ -35,24 +35,17 @@ const SYSTEM_PROMPT = `你是「噜噜」，表情包工厂里的一只橙黄圆
 
 @Injectable()
 export class PetService {
+  constructor(private readonly censorService: CensorService) {}
+
   /** 噜噜对话：根据用户问题生成噜噜回复 */
   async chat(question: string): Promise<string> {
     // DEV 本地无委托令牌时用应用侧 client_token 兜底；线上云调用由平台注入鉴权
     const clientToken = await getClientToken();
 
-    // 内容安全前置：输入文本先检测，未通过或未完成时中断
-    const censorResponse = await withTimeout(
-      censorText(
-        { app_id: process.env.APP_ID ?? '', content: [question] },
-        clientToken ? { delegateToken: clientToken } : undefined,
-      ),
-      CENSOR_TIMEOUT_MS,
-      '内容检测超时了，再问一次噜',
-    );
-    const predicts = censorResponse?.data?.[0]?.predicts ?? [];
-    const hitViolation = predicts.some((item) => item?.hit === true);
-    if (hitViolation) {
-      throw new Error('这句话噜噜答不了，换个说法噜');
+    // 内容安全前置：命中风险或审核未完成都中断（提示文案与平台要求一致）
+    const verdict = await this.censorService.checkText(question);
+    if (verdict.status !== 'pass') {
+      throw new Error(verdict.message);
     }
 
     const req: GenerateRequest = {

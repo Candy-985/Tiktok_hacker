@@ -17,15 +17,13 @@ node_modules/
 opencard/.cache-inputs/
 !icons/dist/
 
-# ---- 本地/沙箱产物与工具副本（不入库）----
+# ---- 本地 / 沙箱产物与工具副本（不入库）----
 .agents/
 .claude/
 .cursor/
 .trae/
 .dycard/
-node_modules/
-dist/
-dist-tt/
-.turbo/
 *.remote
 *.log
+__pycache__/
+*.pyc
